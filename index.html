@@ -1,0 +1,978 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ASCII Waterfall Seasons</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Mono:wght@400;700&display=swap">
+<style>
+/* Layout: full-bleed ASCII waterfall; status text top and bottom-left, settings card behind the hamburger bottom-left (full width on phones). Single dark look, same shell as the ASCII koi pond. */
+:root {
+  --bg: #04060e;
+  --hud: #7d8299;
+  --gold: #ffc337;
+  --rec: #ff3b3b;
+  --ink: #e8ebf5;
+  --ink-dim: rgba(232, 235, 245, .58);
+  --card: rgba(8, 10, 20, .78);
+  --edge: rgba(232, 235, 245, .14);
+  --accent: #ff7a3c;
+  --font-display: "Chakra Petch", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-data: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: dark;
+}
+html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+[hidden] { display: none !important; }   /* .panel and .nogl set display: grid, which would beat the hidden attribute */
+body { font-family: var(--font-data); color: var(--hud); }
+canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; touch-action: none; }
+canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.hud { position: fixed; font-size: 12px; line-height: 1.45; pointer-events: none; white-space: pre; text-shadow: 0 0 4px #000; }
+#hud-bl { left: 16px; bottom: calc(16px + 44px + 10px + env(safe-area-inset-bottom, 0px)); }
+#hud-tr { right: 12px; top: 10px; color: var(--gold); }
+#hud-tl { left: 12px; top: 10px; color: var(--rec); }
+
+.menu-btn {
+  position: fixed; left: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  width: 44px; height: 44px; display: grid; place-items: center; cursor: pointer;
+  background: var(--card); border: 1px solid var(--edge); border-radius: 12px; color: var(--ink);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}
+.menu-btn:hover { border-color: var(--ink-dim); }
+.menu-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.menu-btn .bars { position: relative; width: 18px; height: 12px; }
+.menu-btn .bars span {
+  position: absolute; left: 0; width: 100%; height: 2px; border-radius: 2px; background: currentColor;
+  transition: transform .2s ease, opacity .2s ease, top .2s ease;
+}
+.menu-btn .bars span:nth-child(1) { top: 0; }
+.menu-btn .bars span:nth-child(2) { top: 5px; }
+.menu-btn .bars span:nth-child(3) { top: 10px; }
+.menu-btn[aria-expanded="true"] .bars span:nth-child(1) { top: 5px; transform: rotate(45deg); }
+.menu-btn[aria-expanded="true"] .bars span:nth-child(2) { opacity: 0; }
+.menu-btn[aria-expanded="true"] .bars span:nth-child(3) { top: 5px; transform: rotate(-45deg); }
+@media (prefers-reduced-motion: reduce) { .menu-btn .bars span { transition: none; } }
+
+.panel {
+  position: fixed; left: 16px; bottom: calc(16px + 44px + 8px + env(safe-area-inset-bottom, 0px));
+  max-height: calc(100% - 100px); overflow-y: auto;
+  width: min(320px, calc(100% - 32px));
+  display: grid; gap: 10px; padding: 14px;
+  background: var(--card); border: 1px solid var(--edge); border-radius: 12px; color: var(--ink);
+  font-family: var(--font-display);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}
+.panel h1 { margin: 0; font-size: .95rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.field { display: grid; gap: 4px; }
+.field-label, .row label { font-family: var(--font-data); font-size: .68rem; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-dim); }
+.row { display: grid; grid-template-columns: 82px 1fr 48px; align-items: center; gap: 8px; }
+.row input[type="range"] { width: 100%; accent-color: var(--accent); min-width: 0; }
+.row output { font-family: var(--font-data); font-size: .72rem; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); }
+.panel input:focus-visible, .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 2px; border: 1px solid var(--edge); border-radius: 8px; background: rgba(255, 255, 255, .04); }
+.seg button {
+  font: 500 .8rem/1 var(--font-display); color: var(--ink-dim);
+  background: transparent; border: 0; border-radius: 6px; padding: 7px 6px; cursor: pointer;
+}
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed="true"] { color: var(--bg); background: var(--accent); }
+.note { margin: 0; font-family: var(--font-data); font-size: .66rem; line-height: 1.5; color: var(--ink-dim); }
+
+@media (max-width: 480px) {
+  .panel { width: calc(100% - 32px); gap: 8px; padding: 12px; }
+}
+
+.hint {
+  position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  margin: 0; max-width: calc(100% - 92px); text-align: right;
+  font-family: var(--font-data); font-size: .7rem; letter-spacing: .04em; color: var(--ink-dim);
+  pointer-events: none; transition: opacity .6s ease;
+}
+.hint.gone { opacity: 0; }
+
+.nogl {
+  position: fixed; inset: 0; display: grid; place-items: center; padding: 16px;
+  text-align: center; color: var(--ink-dim); font-size: .95rem;
+}
+
+/* visit counter (functions/api/visits.js); hidden when the counter cannot be reached */
+.visits {
+  position: fixed; z-index: 20; pointer-events: none;
+  padding: 6px 12px; border-radius: 999px; font: 500 .76rem/1.2 system-ui, sans-serif;
+  color: rgba(255,255,255,.78); background: rgba(10,14,24,.55); border: 1px solid rgba(255,255,255,.14);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); font-variant-numeric: tabular-nums;
+}
+.visits { left: 16px; top: 16px; }
+@media (max-width: 520px) { .visits { font-size: .7rem; padding: 4px 10px; } }
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="A waterfall between two rocky cliffs drawn in coloured ASCII letters, with pines, a broad tree and a bench by the stream, looping through spring, summer, autumn and winter, by day and by night. Click to blow a gust of wind."></canvas>
+<div class="visits" id="visits" hidden></div>
+<div class="hud" id="hud-tl"></div>
+<div class="hud" id="hud-tr"></div>
+<div class="hud" id="hud-bl"></div>
+
+<button class="menu-btn" id="menu" type="button" aria-label="Settings" aria-expanded="false" aria-controls="panel">
+  <span class="bars" aria-hidden="true"><span></span><span></span><span></span></span>
+</button>
+
+<form class="panel" id="panel" autocomplete="off" hidden>
+  <h1>ASCII Waterfall Seasons</h1>
+  <div class="field">
+    <span class="field-label" id="season-label">Season</span>
+    <div class="seg" role="group" aria-labelledby="season-label">
+      <button type="button" data-season="spring" aria-pressed="true">Spring</button>
+      <button type="button" data-season="summer" aria-pressed="false">Summer</button>
+      <button type="button" data-season="autumn" aria-pressed="false">Autumn</button>
+      <button type="button" data-season="winter" aria-pressed="false">Winter</button>
+    </div>
+  </div>
+  <div class="field">
+    <span class="field-label" id="time-label">Time</span>
+    <div class="seg" role="group" aria-labelledby="time-label">
+      <button type="button" data-time="auto" aria-pressed="true">Auto</button>
+      <button type="button" data-time="day" aria-pressed="false">Day</button>
+      <button type="button" data-time="night" aria-pressed="false">Night</button>
+    </div>
+  </div>
+  <div class="row"><label for="cell">Cell size</label><input id="cell" type="range" min="0" max="4" step="1" value="1"><output for="cell" id="cell-v">5 px</output></div>
+  <div class="field">
+    <span class="field-label" id="cap-label">Capture</span>
+    <div class="seg" role="group" aria-labelledby="cap-label">
+      <button type="button" id="shot">Screenshot</button>
+      <button type="button" id="rec" aria-pressed="false">Record</button>
+    </div>
+  </div>
+  <p class="note">One loop is 48 s. Click: a gust of wind blows the petals, leaves or snow aside. Keys: N next season · D day / night / auto · H cell size · S screenshot · V record · Space pause · R restart.</p>
+</form>
+
+<p class="hint" id="hint">Click to blow a gust of wind · N next season · D day / night</p>
+
+<div class="nogl" id="nogl" hidden>This page needs WebGL. Turn on hardware acceleration in your browser, then reload.</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+// SIM-START: the season timeline, day and night, the layout and the particles. Plain JavaScript (no THREE, no DOM),
+// so the checks can cut it out and run it. The Python terminal version ports this block line for line; keep the two in step.
+const TAU = Math.PI * 2;
+const CYCLE = 48;                                    // one loop through the four seasons, in seconds
+const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
+const SEASON_MARKS = [9, 21, 33, 45, 57];            // a season's name and its 2.5 s change start here; N jumps to the next
+const SEASON_START = { spring: 0, summer: 12, autumn: 24, winter: 36 };   // panel buttons land where the season is fully in
+const TIME_MODES = ['auto', 'day', 'night'];
+const WORLD_H = 100;                                 // the scene is 100 units tall; its width follows the screen
+const LIP = 74, POOL_Y = 30, POOL_RY = 5.5, BANK_Y = 36;   // waterfall lip, plunge pool centre and half height, top of the banks
+const STEP_DT = 1 / 30, WARM_STEPS = 90, PREFILL = 8;      // fixed step; a new scene starts with 3 s of spray and 8 s of falling things
+const SPRAY_RATE = 45, SPRAY_LIFE = 1.3, GRAVITY = 24;
+const FALL_RATE = { petal: 10, leaf: 14, flake: 24 };      // per second for every 100 units of width, at full season weight
+const MAX_PARTS = 1500, MAX_PINES = 64, MAX_HEAPS = 5, MAX_GUSTS = 8;
+const BUTTERFLIES = 6, FIREFLIES = 40;
+const GUST_RADIUS = 24, GUST_POWER = 28, GUST_LIFE = 1.2, SCARE_TIME = 1.6;
+
+function rng(seed) {
+  let a = seed >>> 0;
+  const r = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  r.uniform = (lo, hi) => lo + (hi - lo) * r();
+  return r;
+}
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const wrapT = (t) => ((t % CYCLE) + CYCLE) % CYCLE;
+
+// Season weights (spring + summer + autumn + winter = 1) and the slower covers, at any time t (negative t wraps too).
+function seasonParams(t) {
+  const c = wrapT(t);
+  const summer = ss(9, 11.5, c) * (1 - ss(21, 23.5, c));
+  const autumn = ss(21, 23.5, c) * (1 - ss(33, 35.5, c));
+  const winter = ss(33, 35.5, c) * (1 - ss(45, 47.5, c));
+  const spring = Math.max(0, 1 - summer - autumn - winter);
+  const snow = ss(34, 36.5, c) * (1 - ss(45.5, 48, c));     // snow on cliffs, banks, tree and bench
+  const ice = ss(35, 38, c) * (1 - ss(44.5, 47, c));        // frozen water edges
+  const litter = ss(23, 27, c) * (1 - ss(34, 36, c));       // fallen leaves on the ground
+  const name = c < 9 || c >= 45 ? 'spring' : c < 21 ? 'summer' : c < 33 ? 'autumn' : 'winter';
+  return { c, spring, summer, autumn, winter, snow, ice, litter, name };
+}
+// Auto day and night: every season block (12 s from its mark) starts by day, dusk from 6.5 s, night 8 to 10.5 s,
+// and dawn ends at the next mark, so each new season begins with a new day.
+function nightAuto(t) {
+  const p = ((wrapT(t) - 9) % 12 + 12) % 12;
+  return ss(6.5, 8, p) * (1 - ss(10.5, 12, p));
+}
+const nightLevel = (t, mode) => (mode === 'night' ? 1 : mode === 'day' ? 0 : nightAuto(t));
+function nextSeasonTime(t) {
+  const c = wrapT(t);
+  return t + SEASON_MARKS.find((m) => m > c + 0.01) - c;
+}
+const kindWeight = (s, kind) => (kind === 'petal' ? s.spring : kind === 'leaf' ? s.autumn : s.winter);
+
+// ---- layout: where everything stands in a scene Wu wide. Static, from fixed seeds.
+function cliffTop(x, L) {
+  const d = Math.abs(x - L.cx) - L.fall;
+  return LIP + 4 + 12 * clamp(d / 40, 0, 1) + 1.6 * Math.sin(x * 0.33 + 1.3) + 0.9 * Math.sin(x * 0.91 + 0.4) + 0.5 * Math.sin(x * 2.3 + 2.1);
+}
+const streamX = (y, L) => L.cx + L.wind * Math.sin((POOL_Y - POOL_RY - y) * 0.12);
+const streamW = (y) => 2 + (POOL_Y - y) * 0.14;
+function layout(Wu) {
+  const L = { Wu, cx: Wu / 2, fall: clamp(Wu * 0.045, 3, 6), poolRx: clamp(Wu * 0.2, 11, 30), wind: clamp(Wu * 0.12, 5, 22) };
+  L.treeX = clamp(Wu * 0.17, 9, 30);
+  L.crownX = L.treeX + 1.5; L.crownY = 33; L.crownRx = clamp(Wu * 0.17, 10, 20); L.crownRy = 11;
+  L.benchY = 11; L.benchLen = 8;
+  L.benchX = Math.min(Wu - L.benchLen - 2, streamX(L.benchY, L) + streamW(L.benchY) + 3);
+  const r = rng(5);
+  L.pines = [];                                      // [x, base y, height] along both cliff tops
+  let x = 1 + 4 * r();
+  while (x < Wu - 1 && L.pines.length < MAX_PINES) {
+    if (Math.abs(x - L.cx) > L.fall + 4) L.pines.push([x, cliffTop(x, L) - 1, 7 + 6 * r()]);
+    x += 4.5 + 4 * r();
+  }
+  L.heaps = [];                                      // winter snow heaps on the banks: [x, y, rx, ry], never on the stream
+  for (let k = 0; k < 40 && L.heaps.length < MAX_HEAPS; k++) {
+    const hy = 3 + 18 * r(), hx = 2 + (Wu - 4) * r(), rx = 2.5 + 2.5 * r(), ry = 1.2 + 0.8 * r();
+    if (Math.abs(hx - streamX(hy, L)) > streamW(hy) + rx + 1) L.heaps.push([hx, hy, rx, ry]);
+  }
+  return L;
+}
+
+// ---- particles: spray at the plunge pool, petals / leaves / snowflakes by season, butterflies and fireflies.
+function makeSim(aspect, t0 = 0, mode = 'auto', seed = 1) {
+  const Wu = WORLD_H * aspect;
+  const sim = { Wu, Hu: WORLD_H, L: layout(Wu), t: wrapT(t0), mode, parts: [], flyers: [], gusts: [], blown: 0,
+                acc: { spray: 0, petal: 0, leaf: 0, flake: 0 }, r: rng(seed * 101 + 7) };
+  const s = seasonParams(sim.t);
+  for (const kind of ['petal', 'leaf', 'flake']) {
+    const n = Math.floor(FALL_RATE[kind] * Wu / 100 * kindWeight(s, kind) * PREFILL);
+    for (let i = 0; i < n && sim.parts.length < MAX_PARTS; i++) {
+      const p = spawnPart(sim, kind);
+      p.y = sim.r.uniform(p.land, sim.Hu);
+      sim.parts.push(p);
+    }
+  }
+  for (let i = 0; i < WARM_STEPS; i++) stepSim(sim, STEP_DT, false);
+  return sim;
+}
+function spawnPart(sim, kind) {
+  const r = sim.r, L = sim.L;
+  const p = { kind, x: 0, y: 0, vx: 0, vy: 0, age: 0, life: 0, fall: 0, land: 0, landed: false, ph: r() * TAU, tone: r() };
+  if (kind === 'spray') {
+    const half = L.fall * 1.35, u = r() * 2 - 1;
+    p.x = L.cx + u * half; p.y = POOL_Y + r() * 1.5;
+    p.vx = u * r.uniform(3, 10); p.vy = r.uniform(7, 17);
+    p.life = SPRAY_LIFE * r.uniform(0.6, 1);
+    return p;
+  }
+  if (kind !== 'flake' && r() < (kind === 'leaf' ? 0.8 : 0.75)) {   // most petals and leaves come off the broad tree
+    const a = r() * TAU, k = Math.sqrt(r());
+    p.x = L.crownX + Math.cos(a) * k * L.crownRx; p.y = L.crownY + Math.sin(a) * k * L.crownRy;
+  } else {
+    p.x = r.uniform(-8, sim.Wu + 2); p.y = sim.Hu + r() * 4;
+  }
+  p.fall = kind === 'flake' ? r.uniform(5, 9) : kind === 'leaf' ? r.uniform(3.5, 6) : r.uniform(2.5, 4.5);
+  p.vy = -p.fall; p.vx = r.uniform(-0.5, 1.5);
+  p.land = r.uniform(1, BANK_Y - 6);                // where it settles on the bank or the water
+  p.life = 40;
+  return p;
+}
+function spawnKind(sim, kind, rate, dt) {
+  sim.acc[kind] += rate * dt;
+  while (sim.acc[kind] >= 1) {
+    sim.acc[kind] -= 1;
+    if (sim.parts.length < MAX_PARTS) sim.parts.push(spawnPart(sim, kind));
+  }
+}
+function stepPart(p, sim, dt, breeze) {
+  p.age += dt;
+  if (p.kind === 'spray') {
+    p.vy -= GRAVITY * dt;
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    if (p.y < POOL_Y - 2) p.age = p.life;
+    return;
+  }
+  if (p.landed) {
+    p.vx *= Math.max(0, 1 - dt * 4);
+    p.x += p.vx * dt;
+    return;
+  }
+  const flake = p.kind === 'flake';
+  const sway = (flake ? 0.8 : 2.2) * Math.sin(p.age * (p.kind === 'leaf' ? 2.6 : 1.7) + p.ph);
+  const k = Math.min(1, dt * (flake ? 1.2 : 0.8));
+  p.vx += (breeze + sway - p.vx) * k;
+  p.vy += (-p.fall - p.vy) * k;
+  p.x += p.vx * dt; p.y += p.vy * dt;
+  if (p.y <= p.land) { p.landed = true; p.vy = 0; p.life = p.age + (flake ? 1.5 : 3); }
+  if (p.x < -12 || p.x > sim.Wu + 12) p.age = p.life;
+}
+function spawnFlyer(sim, kind) {
+  const r = sim.r;
+  return { kind, x: r.uniform(4, sim.Wu - 4), y: r.uniform(4, 40), vx: 0, vy: 0, ph: r() * TAU, seed: r() * 100,
+           flap: r() * TAU, period: r.uniform(1.8, 3.6), col: Math.floor(r() * 4), scared: 0, fade: 0, glow: 0, leaving: false };
+}
+// One flyer arrives or starts leaving per step until the count matches the season and the time of day.
+function syncFlyers(sim, kind, want) {
+  let have = 0;
+  for (const a of sim.flyers) if (a.kind === kind && !a.leaving) have++;
+  if (have < want) sim.flyers.push(spawnFlyer(sim, kind));
+  else if (have > want) sim.flyers.find((a) => a.kind === kind && !a.leaving).leaving = true;
+}
+function stepFlyer(a, sim, dt) {
+  const t = sim.t, bug = a.kind === 'firefly';
+  a.scared = Math.max(0, a.scared - dt);
+  a.fade = a.leaving ? a.fade - dt : Math.min(1, a.fade + dt);
+  a.flap += (a.scared > 0 ? 16 : 9) * dt;
+  const wh = a.ph + 1.6 * Math.sin(t * (bug ? 0.2 : 0.3) + a.seed) + 0.8 * Math.sin(t * (bug ? 0.7 : 0.9) + a.seed * 3);
+  let px = 0, py = 0;
+  if (a.x < 4 || a.x > sim.Wu - 4 || a.y < 3 || a.y > 44) { px = (sim.Wu / 2 - a.x) * 0.3; py = (22 - a.y) * 0.3; }
+  const sp = bug ? 2 : 5;
+  const tvx = Math.cos(wh) * sp + px, tvy = Math.sin(wh) * sp + (bug ? 0 : 1.2 * Math.sin(a.flap)) + py;
+  const k = Math.min(1, dt * (a.scared > 0 ? 0.5 : 1.4));
+  a.vx += (tvx - a.vx) * k; a.vy += (tvy - a.vy) * k;
+  a.x += a.vx * dt; a.y += a.vy * dt;
+  const pulse = Math.max(0, Math.sin(TAU * t / a.period + a.ph));
+  a.glow = a.scared > 0 ? 1 : pulse * pulse * pulse;
+}
+// advance = false is the warm-up of a new scene: the physics runs but the clock (and so the season) stays put.
+function stepSim(sim, dt, advance = true) {
+  if (advance) sim.t += dt;
+  const s = seasonParams(sim.t), night = nightLevel(sim.t, sim.mode);
+  spawnKind(sim, 'spray', SPRAY_RATE, dt);
+  for (const kind of ['petal', 'leaf', 'flake']) spawnKind(sim, kind, FALL_RATE[kind] * sim.Wu / 100 * kindWeight(s, kind), dt);
+  const breeze = 1.5 + 1.2 * Math.sin(sim.t * 0.35);
+  for (const p of sim.parts) stepPart(p, sim, dt, breeze);
+  sim.parts = sim.parts.filter((p) => p.age < p.life);
+  for (const g of sim.gusts) g.age += dt;
+  sim.gusts = sim.gusts.filter((g) => g.age < GUST_LIFE);
+  syncFlyers(sim, 'butterfly', Math.floor(BUTTERFLIES * s.spring * (1 - night) + 0.5));
+  syncFlyers(sim, 'firefly', Math.floor(FIREFLIES * (s.spring + s.summer) * night + 0.5));
+  for (const a of sim.flyers) stepFlyer(a, sim, dt);
+  sim.flyers = sim.flyers.filter((a) => !(a.leaving && a.fade <= 0));
+}
+// A click at (x, y) is a gust of wind: petals, leaves and snow within GUST_RADIUS are blown sideways away from it
+// (the ones lying on the ground are lifted again), and butterflies and fireflies scatter. Returns how many moved.
+function poke(sim, x, y) {
+  sim.gusts.push({ x, y, age: 0 });
+  if (sim.gusts.length > MAX_GUSTS) sim.gusts.shift();
+  let n = 0;
+  for (const p of sim.parts) {
+    if (p.kind === 'spray') continue;
+    const dx = p.x - x, dy = p.y - y, d = Math.hypot(dx, dy);
+    if (d > GUST_RADIUS) continue;
+    const k = 1 - d / GUST_RADIUS;
+    p.vx += (dx < 0 ? -1 : 1) * GUST_POWER * (0.4 + 0.6 * k);
+    p.vy += 7 * k;
+    if (p.landed) { p.landed = false; p.life = 40; p.land = Math.max(1, p.y - 1 - 3 * sim.r()); }
+    n++;
+  }
+  for (const a of sim.flyers) {
+    const dx = a.x - x, dy = a.y - y, d = Math.hypot(dx, dy) || 0.01;
+    if (d > GUST_RADIUS) continue;
+    const imp = 26 * (1 - d / GUST_RADIUS) + 10;
+    a.vx += dx / d * imp; a.vy += dy / d * imp; a.scared = SCARE_TIME; n++;
+  }
+  sim.blown = n;
+  return n;
+}
+
+// ---- drawing as points: push(x, y, r, g, b, size, layer). Layer 0 is solid, layer 1 soft additive glow. Sizes in scene units.
+const PETAL = [1.0, 0.66, 0.82], FLAKE = [0.92, 0.95, 1.0], SPRAY = [0.8, 0.9, 1.0];
+const LEAF_COLS = [[0.95, 0.42, 0.06], [0.85, 0.18, 0.05], [1.0, 0.72, 0.16]];
+const BUTTERFLY_COLS = [[1.0, 0.85, 0.25], [0.95, 0.95, 0.9], [0.35, 0.65, 1.0], [1.0, 0.55, 0.15]];
+function emit(sim, push) {
+  const night = nightLevel(sim.t, sim.mode), dim = 1 - 0.55 * night;
+  for (const p of sim.parts) {
+    let c, f, size = 0.9;
+    if (p.kind === 'spray') { c = SPRAY; f = (1 - p.age / p.life) * (1 - 0.4 * night); size = 0.8; }
+    else {
+      c = p.kind === 'petal' ? PETAL : p.kind === 'flake' ? FLAKE : LEAF_COLS[Math.floor(p.tone * 3)];
+      f = Math.min(1, (p.life - p.age) / 1.5) * dim;
+    }
+    push(p.x, p.y, c[0] * f, c[1] * f, c[2] * f, size, 0);
+  }
+  for (const a of sim.flyers) {
+    if (a.kind === 'firefly') {
+      const g = a.glow * a.fade, k = (0.25 + 0.75 * a.glow) * a.fade;
+      push(a.x, a.y, 0.5 * 0.25 * g, 0.85 * 0.25 * g, 0.15 * 0.25 * g, 5 * (0.5 + g), 1);
+      push(a.x, a.y, 0.85 * k, 1.0 * k, 0.3 * k, 0.9, 0);
+    } else {
+      const c = BUTTERFLY_COLS[a.col], open = 0.3 + 0.9 * Math.abs(Math.cos(a.flap)), f = a.fade * dim;
+      push(a.x - open, a.y + 0.3, c[0] * f, c[1] * f, c[2] * f, 1.0, 0);
+      push(a.x + open, a.y + 0.3, c[0] * f, c[1] * f, c[2] * f, 1.0, 0);
+      push(a.x, a.y, 0.3 * f, 0.25 * f, 0.2 * f, 0.7, 0);
+    }
+  }
+  for (const g of sim.gusts) {                       // wind lines running out to both sides of the click
+    const f = 0.6 * (1 - g.age / GUST_LIFE), run = 4 + g.age * 26;
+    for (let k = -2; k <= 2; k++) {
+      const y = g.y + k * 2.5 + Math.sin(g.age * 6 + k) * 0.6;
+      for (let s = 0; s < 4; s++) {
+        const dx = run - s * 1.1 - Math.abs(k) * 2;
+        push(g.x + dx, y, 0.5 * f, 0.6 * f, 0.65 * f, 0.8, 0);
+        push(g.x - dx, y, 0.5 * f, 0.6 * f, 0.65 * f, 0.8, 0);
+      }
+    }
+  }
+}
+const KIND_LABELS = [['petal', 'petals'], ['butterfly', 'butterflies'], ['leaf', 'leaves'], ['flake', 'snowflakes'], ['firefly', 'fireflies']];
+function counts(sim) {
+  const n = { spray: 0, petal: 0, leaf: 0, flake: 0, butterfly: 0, firefly: 0 };
+  for (const p of sim.parts) n[p.kind]++;
+  for (const a of sim.flyers) n[a.kind]++;
+  return n;
+}
+function statusText(sim) {
+  const s = seasonParams(sim.t), n = counts(sim);
+  let out = `waterfall · ${s.name} · ${nightLevel(sim.t, sim.mode) >= 0.5 ? 'night' : 'day'} · spray ${n.spray}`;
+  for (const [k, label] of KIND_LABELS) if (n[k] > 0) out += ` · ${label} ${n[k]}`;
+  return out;
+}
+// SIM-END
+
+// ---------- config ----------
+const params = new URLSearchParams(location.search);
+const RAMP = ' .,:-~=+*vxo%#&W@';
+const CELL_SIZES = [4, 5, 6, 8, 10];
+const MAX_POINTS = 4000, MAX_GLOW = 200;
+const SCENE_TIME_WRAP = 480;   // the shader clock wraps every 8 minutes so float32 noise stays sharp
+// Colour management off before the first THREE.Color is built, so colours reach the shaders unchanged.
+THREE.ColorManagement.enabled = false;
+const BG = new THREE.Color(0x04060e);
+
+const startT = Number.isFinite(parseFloat(params.get('t'))) ? parseFloat(params.get('t')) : 0;
+const state = { mode: TIME_MODES.includes(params.get('time')) ? params.get('time') : 'auto', paused: false, cellIdx: 1, recording: false };
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+if (reduceMotion.matches) state.paused = true;
+reduceMotion.addEventListener('change', () => { if (reduceMotion.matches) state.paused = true; });
+
+// ---------- renderer + ASCII pass ----------
+const canvas = document.getElementById('c');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: false });
+} catch (err) {
+  document.getElementById('nogl').hidden = false;
+  throw err;
+}
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+
+let rt = null, grid = { cols: 1, rows: 1, cw: 8, ch: 14 }, aspect = 1;
+const asciiUniforms = {
+  uScene: { value: null }, uAtlas: { value: null }, uGrid: { value: new THREE.Vector2() },
+  uCell: { value: new THREE.Vector2() }, uCount: { value: RAMP.length }, uBg: { value: BG },
+};
+const asciiMat = new THREE.ShaderMaterial({
+  uniforms: asciiUniforms,
+  vertexShader: `void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+  fragmentShader: `
+    uniform sampler2D uScene, uAtlas; uniform vec2 uGrid, uCell; uniform float uCount; uniform vec3 uBg;
+    void main(){
+      vec2 cell = floor(gl_FragCoord.xy / uCell);
+      vec3 c = texture2D(uScene, (cell + 0.5) / uGrid).rgb;
+      float lum = max(max(c.r, c.g), c.b);
+      float idx = floor(clamp(pow(lum, 0.75) * 1.1, 0.0, 0.999) * uCount);
+      vec2 local = fract(gl_FragCoord.xy / uCell);
+      float g = texture2D(uAtlas, vec2((idx + local.x) / uCount, local.y)).a;
+      vec3 col = c / max(lum, 1e-3) * (0.45 + 0.75 * lum);
+      gl_FragColor = vec4(mix(uBg, col, g), 1.0);
+    }`,
+  depthTest: false, depthWrite: false,
+});
+const asciiScene = new THREE.Scene();
+asciiScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), asciiMat));
+const screenCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+function buildAtlas(cw, ch) {
+  const cv = document.createElement('canvas');
+  cv.width = cw * RAMP.length; cv.height = ch;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `bold ${Math.round(ch * 0.82)}px Menlo, Consolas, "DejaVu Sans Mono", monospace`;
+  [...RAMP].forEach((s, i) => ctx.fillText(s, i * cw + cw / 2, ch / 2 + 1));
+  const tex = new THREE.CanvasTexture(cv);
+  tex.minFilter = tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  return tex;
+}
+
+// ---------- pass 1: the painted scene (one full-screen quad), then the particles as points ----------
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x000000);
+const camera = new THREE.OrthographicCamera(0, 1, WORLD_H, 0, -1, 1);
+
+const sceneUniforms = {
+  uT: { value: 0 }, uSize: { value: new THREE.Vector2(1, WORLD_H) }, uGrid: { value: new THREE.Vector2(1, 1) },
+  uSpring: { value: 1 }, uSummer: { value: 0 }, uAutumn: { value: 0 }, uWinter: { value: 0 },
+  uSnow: { value: 0 }, uIce: { value: 0 }, uLitter: { value: 0 }, uNight: { value: 0 },
+  uLay: { value: new THREE.Vector4() }, uTree: { value: new THREE.Vector4() }, uCrownRy: { value: 11 }, uBranch: { value: 0.7 },
+  uBench: { value: new THREE.Vector3() }, uPineN: { value: 0 },
+  uPines: { value: Array.from({ length: MAX_PINES }, () => new THREE.Vector3()) },
+  uHeaps: { value: Array.from({ length: MAX_HEAPS }, () => new THREE.Vector4(-1000, -1000, 1, 1)) },
+};
+const f1 = (v) => v.toFixed(1);
+const sceneMat = new THREE.ShaderMaterial({
+  uniforms: sceneUniforms, depthTest: false, depthWrite: false,
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+  fragmentShader: `
+    precision highp float;
+    uniform float uT, uSpring, uSummer, uAutumn, uWinter, uSnow, uIce, uLitter, uNight, uPineN, uCrownRy, uBranch;
+    uniform vec2 uSize, uGrid;
+    uniform vec4 uLay, uTree;        // uLay: centre x, fall half width, pool half width, stream swing. uTree: trunk x, crown x, y, half width
+    uniform vec3 uBench;             // left end x, seat y, length
+    uniform vec3 uPines[${MAX_PINES}];
+    uniform vec4 uHeaps[${MAX_HEAPS}];
+    varying vec2 vUv;
+    #define LIP ${f1(LIP)}
+    #define POOL_Y ${f1(POOL_Y)}
+    #define POOL_RY ${f1(POOL_RY)}
+    #define BANK_Y ${f1(BANK_Y)}
+    const vec3 TDIM = vec3(0.24, 0.30, 0.56), TBRIGHT = vec3(0.42, 0.52, 0.82);
+    #define SNOW_NIGHT 0.4   // moonlit snow keeps some light, but less than the water, so the waterfall still stands out
+
+    float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+    float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
+    float fbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { s += a * noise(p); p *= 2.03; a *= 0.5; } return s; }
+    vec3 seas(vec3 a, vec3 b, vec3 c, vec3 d){ return a * uSpring + b * uSummer + c * uAutumn + d * uWinter; }
+    // night: everything turns dark blue; water, foam and snow (bright = 1) keep more light
+    vec3 nightTint(vec3 c, float bright){ return mix(c, c * mix(TDIM, TBRIGHT, bright), uNight); }
+    float snowOn(float thr){ return smoothstep(0.0, 0.12, uSnow - thr); }
+    float halfFall(float y){ return uLay.y * (1.0 + 0.35 * clamp((LIP - y) / (LIP - POOL_Y), 0.0, 1.0)); }
+    float cliffTop(float x){ float d = abs(x - uLay.x) - uLay.y;
+      return LIP + 4.0 + 12.0 * clamp(d / 40.0, 0.0, 1.0) + 1.6 * sin(x * 0.33 + 1.3) + 0.9 * sin(x * 0.91 + 0.4) + 0.5 * sin(x * 2.3 + 2.1); }
+    float opening(float y){ return max(0.0, POOL_Y + 12.0 - y) * 1.1; }
+    float edgeL(float y){ return halfFall(y) + 1.5 + 1.2 * sin(y * 0.45 + 0.7) + 0.7 * sin(y * 1.3 + 2.0) + opening(y); }
+    float edgeR(float y){ return halfFall(y) + 1.5 + 1.2 * sin(y * 0.52 + 2.4) + 0.7 * sin(y * 1.1 + 0.3) + opening(y); }
+    float groundTop(float x){ return BANK_Y + 1.2 * sin(x * 0.15 + 0.5) + 0.6 * sin(x * 0.41 + 1.7); }
+    float farRidge(float x){ return LIP + 7.0 + 2.5 * sin(x * 0.13 + 0.4) + 1.2 * sin(x * 0.37 + 1.1); }
+    float streamX(float y){ return uLay.x + uLay.w * sin((POOL_Y - POOL_RY - y) * 0.12); }
+    float streamW(float y){ return 2.0 + (POOL_Y - y) * 0.14; }
+    float dSeg(vec2 p, vec2 a, vec2 b){ vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
+
+    void main(){
+      vec2 p = vUv * uSize;
+      float x = p.x, y = p.y, t = uT, cx = uLay.x;
+      vec2 cell = floor(vUv * uGrid);      // the ASCII cell this texel belongs to, so per-glyph sparkles and stars stay whole
+      vec3 col;
+
+      // ---- sky: dim by day so the waterfall and the tree stand out; stars and a full moon by night
+      float k = clamp((y - 55.0) / 45.0, 0.0, 1.0);
+      vec3 day = mix(mix(vec3(0.07, 0.10, 0.17), vec3(0.035, 0.05, 0.10), k), mix(vec3(0.09, 0.095, 0.12), vec3(0.05, 0.055, 0.075), k), uWinter);
+      day += vec3(0.05, 0.055, 0.06) * smoothstep(0.55, 0.8, fbm(vec2(x * 0.05 + t * 0.02, y * 0.12)));
+      col = mix(day, mix(vec3(0.018, 0.028, 0.07), vec3(0.006, 0.01, 0.03), k), uNight);
+      float hs = hash(cell * 1.37 + 0.5);
+      if (hs > 0.986) col = mix(col, vec3(0.85, 0.88, 1.0) * (0.55 + 0.45 * sin(t * 2.5 + hs * 90.0)), uNight);
+      float md = length(p - vec2(uSize.x * 0.76, 94.0));
+      col += vec3(0.22, 0.26, 0.42) * exp(-md * md / 90.0) * uNight;
+      col = mix(col, vec3(0.96, 0.95, 0.86) * (0.88 + 0.12 * noise(p * 0.8)), (1.0 - smoothstep(3.2, 3.6, md)) * uNight);
+
+      // ---- far ridge, seen between and beside the cliffs
+      if (y < farRidge(x)) {
+        col = nightTint(seas(vec3(0.12, 0.2, 0.2), vec3(0.08, 0.17, 0.13), vec3(0.2, 0.15, 0.12), vec3(0.3, 0.32, 0.38)) * (0.7 + 0.45 * fbm(vec2(x * 0.3, y * 0.6))), 0.0);
+      }
+
+      // ---- cliffs: warm lit rock on the left, shadowed purple-blue on the right; moss in spring and summer, snow on top and ledges
+      float top = cliffTop(x);
+      bool lft = x < cx - edgeL(y), rgt = x > cx + edgeR(y);
+      if ((lft || rgt) && y < top) {
+        float strata = fbm(vec2(x * 0.16, y * 0.85)), crack = fbm(vec2(x * 0.6 + 3.0, y * 0.2));
+        float shade = (0.35 + 0.55 * strata) * (abs(crack - 0.5) < 0.025 ? 0.5 : 1.0) * (1.0 + 0.25 * (1.0 - smoothstep(0.0, 3.0, top - y)));
+        vec3 rock = lft ? vec3(0.7, 0.38, 0.17) : vec3(0.3, 0.22, 0.46);
+        vec3 moss = lft ? vec3(0.3, 0.42, 0.14) : vec3(0.12, 0.26, 0.18);
+        vec3 green = mix(rock, moss, 0.7 * smoothstep(0.6, 0.68, fbm(vec2(x * 0.35 + 9.0, y * 0.35)))) * shade;
+        vec3 c = seas(green, green, rock * shade, rock * shade);
+        float sm = snowOn(top - y < 2.0 ? 0.05 : (fbm(vec2(x * 0.5, y * 1.6)) > 0.62 ? 0.3 : 2.0));
+        c = mix(c, lft ? vec3(0.95, 0.93, 0.9) : vec3(0.66, 0.7, 0.9), sm);
+        col = nightTint(c, SNOW_NIGHT * sm);
+      }
+
+      // ---- pines on the cliff tops (tiered, lit from the left, snow on the tiers in winter)
+      if (y > 60.0) {
+        for (int i = 0; i < ${MAX_PINES}; i++) {
+          if (float(i) >= uPineN) break;
+          vec3 pn = uPines[i];
+          float s = (y - pn.y) / pn.z, dx = x - pn.x;
+          if (s > -0.12 && s < 0.0 && abs(dx) < 0.6) col = nightTint(vec3(0.3, 0.18, 0.1), 0.0);
+          else if (s >= 0.0 && s < 1.0) {
+            float tier = fract(s * 4.0);
+            if (abs(dx) < pn.z * 0.34 * (1.0 - s) * (1.0 - 0.45 * tier) + 0.3) {
+              vec3 c = vec3(0.07, 0.26, 0.12) * (dx < 0.0 ? 1.25 : 0.75) * (0.8 + 0.4 * hash(cell * 2.1 + float(i)));
+              float sm = snowOn(tier < 0.4 ? 0.1 : 0.6);
+              col = nightTint(mix(c, vec3(0.9, 0.93, 1.0), sm), SNOW_NIGHT * sm);
+            }
+          }
+        }
+      }
+
+      // ---- banks: grass by season, flowers in spring, fallen leaves in autumn, snow and snow heaps in winter
+      float gt = groundTop(x);
+      if (y < gt) {
+        float n = fbm(vec2(x * 0.5, y * 0.9));
+        vec3 c = seas(vec3(0.3, 0.62, 0.2), vec3(0.12, 0.5, 0.1), vec3(0.5, 0.4, 0.13), vec3(0.36, 0.38, 0.3)) * (0.45 + 0.45 * n);
+        if (gt - y < 1.2) c *= 0.7;
+        if (hash(cell * 2.3 + 0.7) > 1.0 - 0.4 * uLitter) c = mix(vec3(0.95, 0.45, 0.08), vec3(0.8, 0.16, 0.05), hash(cell * 3.1));
+        if (hash(cell * 1.7 + 0.3) > 1.0 - 0.06 * uSpring) c = vec3(0.98, 0.9, 0.55);
+        float thr = 0.15 + 0.7 * fbm(vec2(x * 0.25 + 5.0, y * 0.4)), lift = 1.0;
+        for (int i = 0; i < ${MAX_HEAPS}; i++) {
+          vec4 h = uHeaps[i]; vec2 d = (p - h.xy) / h.zw; float e = dot(d, d);
+          if (e < 1.0) { thr = 0.0; lift = 0.85 + 0.25 * d.y; }
+          else if (e < 1.5 && d.y < 0.0) lift = min(lift, 0.8);
+        }
+        float sm = snowOn(thr);
+        c = mix(c, vec3(0.9, 0.93, 0.98) * (0.92 + 0.12 * n) * lift, sm);
+        col = nightTint(c, SNOW_NIGHT * sm);
+      }
+
+      // ---- plunge pool: rings spreading from the falls, sparkles, ice creeping in from the edge in winter
+      vec2 q = vec2((x - cx) / uLay.z, (y - POOL_Y) / POOL_RY);
+      float pr = length(q);
+      bool water = false;
+      if (pr < 1.0) {
+        water = true;
+        vec3 c = mix(vec3(0.1, 0.32, 0.46), vec3(0.05, 0.18, 0.3), pr);
+        c = mix(c, vec3(0.16, 0.24, 0.32), 0.6 * uWinter);
+        c += vec3(0.3, 0.42, 0.5) * 0.6 * pow(0.5 + 0.5 * sin(pr * 26.0 - t * 5.0), 6.0) * (1.0 - pr);
+        if (hash(cell + floor(t * 6.0) * 1.31) > 0.985) c = mix(c, vec3(1.0), 0.7);
+        float fi = fbm(vec2(x * 0.4, y * 0.8));
+        if (pr > 1.0 - 0.4 * uIce * (0.7 + 0.6 * fi)) c = vec3(0.74, 0.86, 0.94) * (0.9 + 0.15 * fi);
+        col = nightTint(c, 1.0);
+      }
+      // ---- stream winding from the pool to the bottom edge
+      float sx = streamX(y), sw = streamW(y);
+      if (!water && y < POOL_Y && abs(x - sx) < sw) {
+        water = true;
+        float e = abs(x - sx) / sw;
+        float n = noise(vec2((x - sx) * 0.7, (y + t * 7.0) * 0.22));
+        vec3 c = mix(vec3(0.1, 0.34, 0.46), vec3(0.06, 0.22, 0.34), e) * (0.8 + 0.5 * n);
+        c = mix(c, vec3(0.16, 0.24, 0.32), 0.6 * uWinter);
+        if (n > 0.78) c = mix(c, vec3(0.7, 0.85, 0.95), 0.6);
+        if (hash(cell + floor(t * 6.0) * 1.31) > 0.985) c = mix(c, vec3(1.0), 0.7);
+        if (e > 1.0 - 0.5 * uIce * (0.7 + 0.6 * fbm(vec2(x * 0.5, y * 0.5)))) c = vec3(0.74, 0.86, 0.94) * (0.9 + 0.1 * n);
+        col = nightTint(c, 1.0);
+      }
+      // ---- the waterfall: streaks running down, a bright lip, icicles at the sides in winter
+      float hf = halfFall(y), fx = (x - cx) / hf;
+      bool fall = y >= POOL_Y && y <= LIP + 0.8 && abs(fx) < 1.0;
+      if (fall) {
+        float n1 = noise(vec2(x * 1.1, (y + t * 15.0) * 0.09)), n2 = noise(vec2(x * 0.45 + 7.0, (y + t * 21.0) * 0.045));
+        float b = (0.2 + 0.6 * n1 + 0.35 * n2) * (0.72 + 0.28 * (1.0 - fx * fx)) + 0.3 * smoothstep(LIP - 2.5, LIP, y);
+        vec3 c = mix(vec3(0.12, 0.26, 0.42), vec3(0.9, 0.96, 1.0), clamp(b, 0.0, 1.0));
+        if (abs(fx) > 1.0 - 0.35 * uIce * (0.6 + 0.8 * noise(vec2(x * 2.0, y * 0.3)))) c = vec3(0.7, 0.84, 0.95) * (0.85 + 0.2 * n1);
+        col = nightTint(c, 1.0);
+      }
+      // ---- foam where the water lands
+      float foam = exp(-pow((x - cx) / (halfFall(POOL_Y) * 1.6), 2.0)) * smoothstep(POOL_Y - 4.0, POOL_Y - 1.0, y) * (1.0 - smoothstep(POOL_Y + 0.5, POOL_Y + 5.0, y));
+      if ((water || fall) && foam > 0.01) {
+        foam *= 0.45 + 0.7 * noise(vec2(x * 0.9 + t * 1.9, y * 0.9 - t * 2.7));
+        col = mix(col, nightTint(vec3(0.92, 0.96, 1.0), 1.0), clamp(foam, 0.0, 1.0));
+      }
+      // ---- mist cloud drifting over the pool (behind the foreground tree and bench)
+      float mist = exp(-pow((x - cx) / (uLay.z * 0.85), 2.0) - pow((y - POOL_Y - 4.0) / 9.0, 2.0));
+      mist *= 0.55 + 0.45 * fbm(vec2(x * 0.12 + t * 0.25, y * 0.18 - t * 0.12));
+      col += vec3(0.42, 0.46, 0.5) * 0.35 * mist * (1.0 - 0.45 * uNight);
+
+      // ---- the broad tree, lower left: trunk, three limbs, crown by season
+      float tcx = uTree.x + 0.06 * (y - 2.0);
+      float thw = 1.5 - 0.025 * (y - 2.0) + 1.2 * (1.0 - smoothstep(2.0, 6.0, y));
+      if (y > 1.5 && y < uTree.z && abs(x - tcx) < thw) col = nightTint(vec3(0.32, 0.2, 0.12) * (0.6 + 0.6 * fbm(vec2(x * 1.5, y * 0.4))) * (x < tcx ? 1.2 : 0.8), 0.0);
+      vec2 fork = vec2(uTree.x + 0.06 * (uTree.z - 8.0), uTree.z - 6.0);
+      float bd = min(min(dSeg(p, fork, vec2(uTree.y - uTree.w * 0.65, uTree.z + 3.0)), dSeg(p, fork, vec2(uTree.y + uTree.w * 0.6, uTree.z + 4.5))),
+                     dSeg(p, fork, vec2(uTree.y - 1.0, uTree.z + uCrownRy * 0.75)));
+      if (bd < uBranch) col = nightTint(vec3(0.3, 0.19, 0.11), 0.0);
+      vec2 cq = vec2((x - uTree.y) / uTree.w, (y - uTree.z) / uCrownRy);
+      float ce = length(cq) + 0.3 * (fbm(vec2(x * 0.22, y * 0.22)) - 0.5);
+      float dens = 0.92 * uSpring + 0.97 * uSummer + 0.85 * uAutumn + 0.62 * uWinter;
+      if (ce < 1.0 && hash(cell * 1.91 + 0.3) < dens) {
+        float lit = clamp(0.5 + 0.35 * cq.y - 0.3 * cq.x + (fbm(vec2(x * 0.5 + 2.0, y * 0.5)) - 0.5) * 0.9, 0.0, 1.0);
+        vec3 aut = mix(mix(vec3(0.6, 0.1, 0.03), vec3(0.98, 0.4, 0.06), lit), vec3(1.0, 0.74, 0.18) * (0.6 + 0.4 * lit), step(0.75, hash(cell * 3.7 + 1.1)));
+        vec3 c = seas(mix(vec3(0.82, 0.36, 0.58), vec3(1.0, 0.84, 0.92), lit), mix(vec3(0.03, 0.2, 0.05), vec3(0.2, 0.56, 0.14), lit),
+                      aut, mix(vec3(0.45, 0.5, 0.66), vec3(0.97, 0.98, 1.0), lit));
+        col = nightTint(c, SNOW_NIGHT * uWinter);
+      }
+      // ---- wooden bench by the stream (snow on the seat and the backrest in winter)
+      float bxl = x - uBench.x;
+      bool seat = bxl > 0.0 && bxl < uBench.z && y > uBench.y && y < uBench.y + 1.3;
+      bool back = bxl > 0.0 && bxl < uBench.z && y > uBench.y + 2.4 && y < uBench.y + 3.6;
+      bool post = (abs(bxl - 0.8) < 0.5 || abs(bxl - uBench.z + 0.8) < 0.5) && y > uBench.y - 2.5 && y < uBench.y + 3.6;
+      if (seat || back || post) {
+        float sm = (seat && y > uBench.y + 0.7) || (back && y > uBench.y + 3.0) ? snowOn(0.15) : 0.0;
+        col = nightTint(mix(vec3(0.6, 0.38, 0.18) * (0.8 + 0.3 * hash(cell * 4.3)), vec3(0.9, 0.93, 0.98), sm), SNOW_NIGHT * sm);
+      }
+      gl_FragColor = vec4(col, 1.0);
+    }`,
+});
+const sceneQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), sceneMat);
+sceneQuad.frustumCulled = false;
+sceneQuad.renderOrder = 0;
+scene.add(sceneQuad);
+
+const pointUniforms = { uPx: { value: 1 } };
+function makeLayer(max, soft) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(max * 3), 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(max * 3), 3));
+  geo.setAttribute('size', new THREE.BufferAttribute(new Float32Array(max), 1));
+  geo.setDrawRange(0, 0);
+  const mat = new THREE.ShaderMaterial({
+    uniforms: pointUniforms, depthTest: false, depthWrite: false,
+    transparent: soft, blending: soft ? THREE.AdditiveBlending : THREE.NormalBlending,
+    // At least 4.5 texels across, so every particle covers the centre of one ASCII cell (cells are 2 x 3.5 texels).
+    vertexShader: `
+      attribute vec3 color; attribute float size; uniform float uPx; varying vec3 vCol;
+      void main(){ vCol = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = max(4.5, size * uPx); }`,
+    fragmentShader: soft
+      ? `varying vec3 vCol; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; gl_FragColor = vec4(vCol * pow(1.0 - r, 2.0), 1.0); }`
+      : `varying vec3 vCol; void main(){ if (length(gl_PointCoord - 0.5) > 0.5) discard; gl_FragColor = vec4(vCol, 1.0); }`,
+  });
+  const pts = new THREE.Points(geo, mat);
+  pts.frustumCulled = false;
+  pts.userData.n = 0;
+  return pts;
+}
+const layers = [makeLayer(MAX_POINTS, false), makeLayer(MAX_GLOW, true)];
+layers[0].renderOrder = 1; layers[1].renderOrder = 2;
+scene.add(...layers);
+
+function pushPoint(x, y, r, g, b, size, layer) {
+  const L = layers[layer], geo = L.geometry, n = L.userData.n;
+  if (n >= geo.attributes.size.count) return;
+  geo.attributes.position.array.set([x, y, 0], n * 3);
+  geo.attributes.color.array.set([r, g, b], n * 3);
+  geo.attributes.size.array[n] = size;
+  L.userData.n = n + 1;
+}
+function uploadPoints() {
+  for (const L of layers) L.userData.n = 0;
+  emit(sim, pushPoint);
+  for (const L of layers) {
+    const geo = L.geometry;
+    geo.setDrawRange(0, L.userData.n);
+    for (const k of ['position', 'color', 'size']) geo.attributes[k].needsUpdate = true;
+  }
+}
+
+// ---------- simulation state ----------
+let sim = null;
+
+// Copy the static layout into the shader and fit the point camera to the scene.
+function syncScene() {
+  const L = sim.L, U = sceneUniforms;
+  U.uSize.value.set(sim.Wu, sim.Hu);
+  U.uLay.value.set(L.cx, L.fall, L.poolRx, L.wind);
+  U.uTree.value.set(L.treeX, L.crownX, L.crownY, L.crownRx);
+  U.uCrownRy.value = L.crownRy;
+  U.uBench.value.set(L.benchX, L.benchY, L.benchLen);
+  U.uPineN.value = L.pines.length;
+  L.pines.forEach((pn, i) => U.uPines.value[i].set(...pn));
+  for (let i = 0; i < MAX_HEAPS; i++) {
+    if (i < L.heaps.length) U.uHeaps.value[i].set(...L.heaps[i]);
+    else U.uHeaps.value[i].set(-1000, -1000, 1, 1);
+  }
+  camera.left = 0; camera.right = sim.Wu; camera.top = sim.Hu; camera.bottom = 0;
+  camera.updateProjectionMatrix();
+}
+function restart(t0 = 0) {
+  sim = makeSim(aspect, t0, state.mode);
+  syncScene();
+}
+function setMode(mode) {
+  if (!TIME_MODES.includes(mode)) return;
+  state.mode = mode;
+  sim.mode = mode;
+}
+function jumpToSeason(name) {
+  sim.t = sim.t - seasonParams(sim.t).c + SEASON_START[name];
+}
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight, dpr = renderer.getPixelRatio();
+  renderer.setSize(w, h, false);
+  const size = CELL_SIZES[state.cellIdx];
+  const cw = Math.round(size * dpr), ch = Math.round(size * 1.75 * dpr);
+  const cols = Math.ceil((w * dpr) / cw), rows = Math.ceil((h * dpr) / ch);
+  grid = { cols, rows, cw, ch };
+  // 2 texels per cell across and 3.5 down, so a texel is square on screen and round points stay round.
+  const rw = cols * 2, rh = Math.round(rows * 3.5);
+  if (rt) rt.dispose();
+  rt = new THREE.WebGLRenderTarget(rw, rh, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
+  asciiUniforms.uScene.value = rt.texture;
+  if (asciiUniforms.uAtlas.value) asciiUniforms.uAtlas.value.dispose();
+  asciiUniforms.uAtlas.value = buildAtlas(cw, ch);
+  asciiUniforms.uGrid.value.set(cols, rows);
+  asciiUniforms.uCell.value.set(cw, ch);
+  sceneUniforms.uGrid.value.set(cols, rows);
+  pointUniforms.uPx.value = rh / WORLD_H;
+  const newAspect = (cols * cw) / (rows * ch);
+  if (Math.abs(newAspect - aspect) > 1e-6) {
+    // Keep the particles where they are on screen when the window changes shape.
+    const sx = newAspect / aspect;
+    aspect = newAspect;
+    if (sim) {
+      sim.Wu = WORLD_H * aspect;
+      sim.L = layout(sim.Wu);
+      for (const p of sim.parts) p.x *= sx;
+      for (const a of sim.flyers) a.x *= sx;
+      for (const g of sim.gusts) g.x *= sx;
+    }
+  }
+  if (sim) syncScene();
+}
+
+// ---------- screenshot + recording ----------
+let wantShot = false, recorder = null, chunks = [];
+function download(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function toggleRecord() {
+  if (recorder) { recorder.stop(); return; }
+  if (typeof MediaRecorder === 'undefined') return;
+  const stream = canvas.captureStream(30);
+  const type = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m));
+  if (!type) return;
+  recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8e6 });
+  chunks = [];
+  recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  recorder.onstop = () => {
+    download(new Blob(chunks, { type }), `waterfall-seasons.${type.startsWith('video/mp4') ? 'mp4' : 'webm'}`);
+    recorder = null; state.recording = false;
+    syncPanel(true);
+  };
+  recorder.start(); state.recording = true;
+}
+
+// ---------- input ----------
+const hint = document.getElementById('hint');
+const hideHint = () => hint.classList.add('gone');
+function gustAt(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  const x = (clientX - rect.left) / rect.width * sim.Wu;
+  const y = (1 - (clientY - rect.top) / rect.height) * sim.Hu;
+  poke(sim, x, y);
+}
+canvas.addEventListener('pointerdown', (e) => { hideHint(); canvas.focus(); gustAt(e.clientX, e.clientY); });
+window.addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  // A focused panel button or slider keeps Space, Enter and the arrows for itself.
+  const inControl = e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement;
+  if (inControl && (k === ' ' || k === 'enter' || k.startsWith('arrow'))) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  hideHint();
+  if (k === ' ') { state.paused = !state.paused; e.preventDefault(); }
+  else if (k === 'r') restart(0);
+  else if (k === 'n') sim.t = nextSeasonTime(sim.t);
+  else if (k === 'd') setMode(TIME_MODES[(TIME_MODES.indexOf(state.mode) + 1) % TIME_MODES.length]);
+  else if (k === 'h') { state.cellIdx = (state.cellIdx + 1) % CELL_SIZES.length; resize(); }
+  else if (k === 's') wantShot = true;
+  else if (k === 'v') toggleRecord();
+  else return;
+  syncPanel(true);
+});
+window.addEventListener('resize', resize);
+
+/* ---------- panel ---------- */
+const menu = document.getElementById('menu');
+const panel = document.getElementById('panel');
+const cellInput = document.getElementById('cell'), cellOut = document.getElementById('cell-v');
+const recBtn = document.getElementById('rec');
+const seasonButtons = [...panel.querySelectorAll('[data-season]')];
+const timeButtons = [...panel.querySelectorAll('[data-time]')];
+panel.addEventListener('submit', (e) => e.preventDefault());
+menu.addEventListener('click', () => {
+  const open = panel.hidden;
+  panel.hidden = !open;
+  menu.setAttribute('aria-expanded', String(open));
+  hideHint();
+});
+for (const b of seasonButtons) b.addEventListener('click', () => { jumpToSeason(b.dataset.season); syncPanel(true); });
+for (const b of timeButtons) b.addEventListener('click', () => { setMode(b.dataset.time); syncPanel(true); });
+cellInput.max = String(CELL_SIZES.length - 1);
+cellInput.addEventListener('input', () => { state.cellIdx = Number(cellInput.value); resize(); syncPanel(true); });
+document.getElementById('shot').addEventListener('click', () => { wantShot = true; });
+recBtn.addEventListener('click', () => { toggleRecord(); syncPanel(true); });
+
+// Keys, buttons and the clock change the same state; this copies it back into the panel (touching the DOM only on a change).
+let synced = '';
+function syncPanel(force = false) {
+  const name = seasonParams(sim.t).name;
+  const key = `${name}|${state.mode}|${state.cellIdx}|${state.recording}`;
+  if (key === synced && !force) return;
+  synced = key;
+  for (const b of seasonButtons) b.setAttribute('aria-pressed', String(b.dataset.season === name));
+  for (const b of timeButtons) b.setAttribute('aria-pressed', String(b.dataset.time === state.mode));
+  cellInput.value = String(state.cellIdx);
+  cellOut.textContent = `${CELL_SIZES[state.cellIdx]} px`;
+  recBtn.setAttribute('aria-pressed', String(state.recording));
+}
+
+// ---------- overlays ----------
+const hudBL = document.getElementById('hud-bl'), hudTR = document.getElementById('hud-tr'),
+      hudTL = document.getElementById('hud-tl'), visitsEl = document.getElementById('visits');
+function updateOverlays() {
+  hudBL.textContent = `${statusText(sim)}\ntime ${state.mode} · ${CELL_SIZES[state.cellIdx]}px cells · grid ${grid.cols}×${grid.rows}`
+    + `${sim.gusts.length ? ` · gust moved ${sim.blown}` : ''}${state.paused ? ' · paused' : ''}`;
+  hudTR.textContent = `◆ t ${sim.t.toFixed(2).padStart(5, '0')}s`;
+  hudTL.textContent = state.recording ? '● REC (V to stop)' : '';
+  // The visit counter shares the top-left with the REC line, so it steps aside while a recording runs.
+  visitsEl.hidden = state.recording || !visitsEl.textContent;
+}
+
+// ---------- loop ----------
+function draw() {
+  const s = seasonParams(sim.t), U = sceneUniforms;
+  U.uT.value = sim.t % SCENE_TIME_WRAP;
+  U.uSpring.value = s.spring; U.uSummer.value = s.summer; U.uAutumn.value = s.autumn; U.uWinter.value = s.winter;
+  U.uSnow.value = s.snow; U.uIce.value = s.ice; U.uLitter.value = s.litter;
+  U.uNight.value = nightLevel(sim.t, sim.mode);
+  uploadPoints();
+  renderer.setRenderTarget(rt); renderer.render(scene, camera);
+  renderer.setRenderTarget(null); renderer.render(asciiScene, screenCam);
+  if (wantShot) { wantShot = false; canvas.toBlob((b) => b && download(b, 'waterfall-seasons.png')); }
+  updateOverlays();
+  syncPanel();
+}
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (!state.paused) stepSim(sim, dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+
+resize();
+restart(startT);
+syncPanel(true);
+requestAnimationFrame(frame);
+// Test hook. drawAt(t) builds the scene at t (wrapped into the 48 s loop, with its warm-up), pauses and draws that frame
+// (background tabs throttle requestAnimationFrame).
+window.__waterfall = { state, seasonParams, sim: () => sim, poke: (x, y) => poke(sim, x, y), grid: () => grid,
+  drawAt: (t) => { restart(t); state.paused = true; draw(); return hudBL.textContent; } };
+
+// visit counter: one visit per browser per day, counted by functions/api/visits.js on Cloudflare.
+// If the counter cannot be reached (for example on a local server) it stays hidden.
+(async function showVisits() {
+  const el = document.getElementById('visits');
+  const key = 'waterfall-visit-day';
+  const today = new Date().toISOString().slice(0, 10);
+  let counted = false;
+  try { counted = localStorage.getItem(key) === today; } catch (e) { /* storage blocked: count once per load */ }
+  try {
+    const res = await fetch('/api/visits', { method: counted ? 'GET' : 'POST', headers: { accept: 'application/json' } });
+    if (!res.ok) return;
+    const { count } = await res.json();
+    if (!Number.isFinite(count)) return;
+    try { localStorage.setItem(key, today); } catch (e) { /* fine */ }
+    el.textContent = `${new Intl.NumberFormat('en-US').format(count)} ${count === 1 ? 'visit' : 'visits'}`;
+    el.hidden = state.recording;   // updateOverlays owns this from here on, once per frame
+  } catch (e) { /* no counter: nothing to show */ }
+})();
+</script>
+</body>
+</html>
